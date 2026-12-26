@@ -1,12 +1,352 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Dataset Pair Editor</title>
-  </head>
-  <body>
-    <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
-  </body>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>ai-cap</title>
+<style>
+  :root { color-scheme: dark; --bg:#17181a; --panel:#222427; --line:#3a3d42; --text:#e9eaec; --dim:#9a9ea6; --accent:#ffb648; --words:#4fd8eb; --bad:#ff8f7d; }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.4 "Segoe UI",system-ui,sans-serif; }
+  button, input, select, textarea { font:inherit; color:inherit; background:var(--panel); border:1px solid var(--line); border-radius:6px; padding:8px 12px; }
+  button { cursor:pointer; } button:hover { border-color:var(--dim); }
+  :focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+  button.go { background:var(--accent); border-color:var(--accent); color:#1b1303; font-weight:600; }
+  button.link { background:none; border:0; padding:2px 0; font-size:13px; color:var(--dim); text-decoration:underline; } button.link:hover { color:var(--text); }
+  :disabled { opacity:.5; cursor:default; }
+  textarea { display:block; width:100%; resize:vertical; }
+  .panel { max-width:520px; margin:14vh auto 0; padding:0 20px; display:grid; gap:18px; }
+  .field { display:grid; gap:6px; align-content:start; } .field > span { color:var(--dim); font-size:13px; }
+  .field > input, .field > select { width:100%; min-width:0; }
+  .row { display:flex; gap:8px; align-items:center; } .row input { min-width:0; flex:1; }
+  .error { color:var(--bad); margin:0; white-space:pre-wrap; overflow-wrap:anywhere; }
+  header { position:sticky; top:0; z-index:5; display:flex; gap:12px; align-items:center; padding:10px 16px; background:var(--bg); border-bottom:1px solid var(--line); }
+  header .grow { flex:1; min-width:0; color:var(--dim); overflow-wrap:anywhere; } header > :not(.grow) { flex:none; } header .error { flex:0 1 auto; }
+  .grid { display:flex; gap:16px; padding:16px; align-items:flex-start; }
+  .grid > div { flex:1; min-width:0; display:grid; gap:20px; }
+  figure { margin:0; } .meta { display:flex; justify-content:space-between; gap:10px; padding:5px 0; font-size:13px; color:var(--dim); font-variant-numeric:tabular-nums; }
+  .meta span:first-child { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .meta span:last-child { flex:none; }
+  .pic { position:relative; overflow:hidden; background:var(--panel); user-select:none; touch-action:none; }
+  .pic img { display:block; width:100%; height:100%; pointer-events:none; }
+  .box { --c:var(--accent); position:absolute; cursor:move; outline:2px solid var(--c); outline-offset:-2px; }
+  .box.crop { box-shadow:0 0 0 9999px #000a; } .box.words { --c:var(--words); }
+  .edit { cursor:crosshair; } .edit .box:hover { background:#fff2; } .edit .box.on { outline-width:3px; background:#fff1; box-shadow:0 0 0 1px #000; }
+  .box i { position:absolute; width:22px; height:22px; } .edit .box:not(.on) i { display:none; }
+  .box i::after { content:""; position:absolute; inset:5px; background:var(--c); border-radius:2px; }
+  .box [data-e=n],.box [data-e=s] { left:calc(50% - 11px); cursor:ns-resize; } .box [data-e=w],.box [data-e=e] { top:calc(50% - 11px); cursor:ew-resize; }
+  .box [data-e*=n] { top:-4px; } .box [data-e*=s] { bottom:-4px; } .box [data-e*=w] { left:-4px; } .box [data-e*=e] { right:-4px; }
+  .box [data-e=nw],.box [data-e=se] { cursor:nwse-resize; } .box [data-e=ne],.box [data-e=sw] { cursor:nesw-resize; }
+  .box { container-type:size; }  /* on small boxes: fewer and smaller handles, so they do not hide it */
+  @container (max-height:70px) { .box [data-e=w], .box [data-e=e] { display:none; } .box i::after { inset:4px 7px 10px 7px; } }
+  @container (max-width:70px) { .box [data-e=n], .box [data-e=s] { display:none; } .box i::after { inset:4px 7px 10px 7px; } }
+  .tools { display:flex; gap:14px; align-items:center; min-height:28px; font-size:13px; color:var(--dim); } .tools label { display:flex; gap:5px; align-items:center; color:var(--text); cursor:pointer; }
+  .tools input { accent-color:var(--accent); margin:0; } .tools .end { margin-left:auto; }
+  .loose { display:flex; flex-wrap:wrap; gap:6px; padding-bottom:6px; } .loose button { font-size:13px; padding:3px 8px; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .loose .on { border-color:var(--accent); }
+  .missing textarea { border-color:var(--bad); }
+  progress { width:100%; height:10px; accent-color:var(--accent); } #stage { overflow-wrap:anywhere; }
+  dialog { width:min(760px, calc(100vw - 32px)); max-height:calc(100vh - 48px); padding:0; color:inherit; background:var(--bg); border:1px solid var(--line); border-radius:10px; } dialog::backdrop { background:#000a; }
+  dialog form { display:grid; gap:16px; padding:20px; } dialog .four { display:grid; grid-template-columns:repeat(auto-fill, minmax(155px, 1fr)); gap:14px; } summary { cursor:pointer; padding:10px 12px; font-weight:600; } details { border:1px solid var(--line); border-radius:6px; } .inside { display:grid; gap:14px; padding:4px 12px 14px; }
+  dialog .hint { color:var(--dim); font-size:13px; } dialog .foot { position:sticky; bottom:0; display:flex; gap:10px; padding:14px 0 16px; margin-bottom:-20px; background:var(--bg); border-top:1px solid var(--line); } dialog .foot button:first-child { margin-right:auto; }
+</style>
+
+<form id="setup" class="panel">
+  <div class="field"><span>Folder</span>
+    <div class="row"><input id="path" aria-label="Folder" required spellcheck="false"><button type="button" id="pick">Choose…</button></div></div>
+  <label class="field"><span>Format</span>
+    <select id="format"><option value="bbox">bbox (Ideogram JSON)</option><option value="captions">captions (TXT)</option></select></label>
+  <button class="go">Confirm</button>
+  <p class="error" id="setupError" role="alert"></p>
+</form>
+
+<main id="crops" hidden>
+  <header><button class="home">Back</button><span class="grow" id="count"></span><span class="error" id="cropError" role="alert"></span>
+    <select class="cols" aria-label="Columns"><option value="2">2 columns</option><option value="3">3 columns</option></select>
+    <button id="openSettings">Settings</button><button class="go" id="start">Confirm</button></header>
+  <div class="grid" id="cropGrid"></div>
+</main>
+
+<section id="run" class="panel" hidden>
+  <div id="stage" aria-live="polite"></div><progress id="bar"></progress>
+  <p class="error" id="runError" role="alert"></p>
+  <div class="row"><button id="stop">Stop</button><button class="home">New folder</button></div>
+</section>
+
+<main id="review" hidden>
+  <header><button class="home">New folder</button><button id="show">Open folder</button><span class="grow" id="hint"></span><span class="error" id="saveError" role="alert"></span>
+    <select class="cols" aria-label="Columns"><option value="2">2 columns</option><option value="3">3 columns</option></select>
+    <button class="go" id="save">Save</button></header>
+  <div class="grid" id="reviewGrid"></div>
+</main>
+
+<dialog id="settings" aria-label="Settings"><form method="dialog">
+  <div class="four">
+    <label class="field"><span>Largest size, after the crop</span><select name="mp"></select></label>
+    <label class="field"><span>WebP quality</span><select name="webp"><option value="lossless">Lossless</option><option>95</option><option>90</option><option>85</option><option>80</option><option>70</option></select></label>
+  </div>
+  <div class="field"><label class="field"><span>Output folder name</span><input name="folder" required spellcheck="false"></label>
+    <span class="hint">Time: HH hours, MM minutes, SS seconds. Date: YYYY year, MO month, DD day. Now it gives: <b id="folderNow"></b></span></div>
+  <label class="field"><span id="promptLabel"></span><textarea id="prompt" rows="9" required spellcheck="false"></textarea></label>
+  <details><summary>llama-server</summary><div class="inside">
+  <div class="field"><span>llama.cpp folder</span><div class="row"><input name="llama" aria-label="llama.cpp folder" required spellcheck="false"><button type="button" data-pick="folder">Choose…</button></div></div>
+  <div class="field"><span>Model (GGUF)</span><div class="row"><input name="model" aria-label="Model" required spellcheck="false"><button type="button" data-pick="gguf">Choose…</button></div></div>
+  <div class="field"><span>Vision file of that model (mmproj GGUF)</span><div class="row"><input name="mmproj" aria-label="Vision file" required spellcheck="false"><button type="button" data-pick="gguf">Choose…</button></div></div>
+  <div class="four">
+    <label class="field"><span>Context (tokens)</span><input name="ctx" type="number" min="2048" max="262144" required></label>
+    <label class="field"><span>Temperature</span><input name="temp" type="number" min="0" max="2" step="any" required></label>
+    <label class="field"><span>Longest answer (tokens)</span><input name="max_tokens" type="number" min="64" max="32768" required></label>
+    <label class="field"><span>Flash attention</span><select name="flash_attn"><option>on</option><option>off</option><option>auto</option></select></label>
+    <label class="field"><span>GPU layers</span><input name="gpu_layers" type="number" min="0" max="999" required></label>
+    <label class="field"><span>Image tokens, least</span><input name="image_min" type="number" min="1" max="16384" required></label>
+    <label class="field"><span>Image tokens, most</span><input name="image_max" type="number" min="1" max="16384" required></label>
+    <label class="field"><span>DRY length (0 is off)</span><input name="dry" type="number" min="0" max="1000" required></label>
+  </div>
+  <label class="field"><span>Extra arguments</span><input name="extra" spellcheck="false" placeholder="--cache-type-k q8_0"></label>
+  </div></details>
+  <p class="error" id="settingsError" role="alert"></p>
+  <div class="foot"><button type="button" id="settingsReset">Reset</button><button type="button" id="settingsCancel">Cancel</button><button class="go">Save</button></div>
+</form></dialog>
+
+<script>
+const $ = id => document.getElementById(id), all = q => [...document.querySelectorAll(q)], screens = ['setup', 'crops', 'run', 'review'];
+const el = (tag, cls = '', html = '') => Object.assign(document.createElement(tag), { className: cls, innerHTML: html });
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+let images = [], shots = [], settings, defaults, dirty = false, active = null;
+
+const go = s => { screens.forEach(x => $(x).hidden = x !== s); history.replaceState(null, '', s === 'review' ? '#review' : '#'); scrollTo(0, 0); };
+async function ask(url, body) {
+  const r = await (await fetch(url, body && { method: 'POST', body: JSON.stringify(body) })).json();
+  if (r.error) throw Error(r.error);
+  return r;
+}
+
+/* ---------- images in columns */
+function layout() {
+  for (const [grid, list, extra] of [['cropGrid', images, .08], ['reviewGrid', shots, .4]]) {
+    const cols = Array.from({ length: +all('.cols')[0].value }, () => ({ el: el('div'), h: 0 }));
+    for (const im of list) {
+      const c = cols.reduce((a, b) => b.h < a.h - .01 ? b : a);
+      c.el.append(im.el); c.h += im.h / im.w + extra;
+    }
+    $(grid).replaceChildren(...cols.map(c => c.el));
+  }
+}
+all('.cols').forEach(s => s.onchange = () => { all('.cols').forEach(o => o.value = s.value); layout(); });
+
+/* ---------- a rectangle to drag: [x, y, w, h], each 0 to 1 */
+const handles = ['n', 's', 'w', 'e', 'nw', 'ne', 'sw', 'se'].map(e => `<i data-e="${e}"></i>`).join('');
+const place = (box, [x, y, w, h]) => Object.assign(box.style, { left: x * 100 + '%', top: y * 100 + '%', width: w * 100 + '%', height: h * 100 + '%' });
+function drag(e, pic, edge, [x, y, w, h], min, change, done) {
+  e.preventDefault(); pic.setPointerCapture(e.pointerId);
+  const r = pic.getBoundingClientRect(), mw = Math.min(w || 1, min / r.width), mh = Math.min(h || 1, min / r.height);
+  pic.onpointermove = m => {
+    const dx = (m.clientX - e.clientX) / r.width, dy = (m.clientY - e.clientY) / r.height;
+    let l = x, t = y, R = x + w, b = y + h;
+    if (!edge) { l = clamp(x + dx, 0, 1 - w); t = clamp(y + dy, 0, 1 - h); R = l + w; b = t + h; }
+    if (edge.includes('w')) l = clamp(x + dx, 0, R - mw);
+    if (edge.includes('e')) R = clamp(x + w + dx, l + mw, 1);
+    if (edge.includes('n')) t = clamp(y + dy, 0, b - mh);
+    if (edge.includes('s')) b = clamp(y + h + dy, t + mh, 1);
+    if (dx || dy) change([l, t, R - l, b - t]);
+  };
+  pic.onpointerup = pic.onpointercancel = () => { pic.onpointermove = pic.onpointerup = pic.onpointercancel = null; done?.(); };
+}
+
+/* ---------- 1: folder */
+const choose = async (field, kind) => { const { path } = await ask('/pick', { kind, at: field.value }); if (path) field.value = path; };
+$('pick').onclick = () => choose($('path'), 'folder');
+all('[data-pick]').forEach(b => b.onclick = () => choose(b.previousElementSibling, b.dataset.pick));
+$('setup').onsubmit = async e => {
+  e.preventDefault(); $('setupError').textContent = '';
+  try {
+    const { images: found, skipped } = await ask('/open', { path: $('path').value }), stamp = Date.now();
+    images = found.map((im, i) => cropCard({ ...im, src: `/img?i=${i}&t=${stamp}`, crop: [0, 0, 1, 1] }));
+    layout(); go('crops'); $('cropError').textContent = '';
+    $('count').textContent = `${images.length} image${images.length > 1 ? 's' : ''}` + (skipped.length ? `, skipped unreadable: ${skipped.join(', ')}` : '');
+  } catch (err) { $('setupError').textContent = err.message; }
+};
+all('.home').forEach(b => b.onclick = () => { if (!dirty || confirm('Leave without saving your changes?')) { dirty = false; go('setup'); } });
+
+/* ---------- 2: crop */
+function cropCard(im) {
+  im.el = el('figure', '', `<div class="pic" style="aspect-ratio:${im.w}/${im.h}"><img loading="lazy" alt=""><div class="box crop" title="Double-click to reset">${handles}</div></div><div class="meta"><span></span><span></span></div>`);
+  const pic = im.el.firstChild, box = pic.lastChild, [name, size] = im.el.lastChild.children;
+  pic.firstChild.src = im.src; name.textContent = name.title = im.name;
+  im.draw = () => {
+    place(box, im.crop);
+    const w = Math.round(im.crop[2] * im.w), h = Math.round(im.crop[3] * im.h), k = Math.min(1, Math.sqrt(settings.mp * 1e6 / (w * h)));
+    size.textContent = `${Math.round(w * k)} × ${Math.round(h * k)}`;
+  };
+  pic.ondblclick = () => { im.crop = [0, 0, 1, 1]; im.draw(); };
+  box.onpointerdown = e => drag(e, pic, e.target.dataset.e || '', im.crop, 24, c => { im.crop = c; im.draw(); });
+  im.draw();
+  return im;
+}
+$('start').onclick = async () => {
+  $('cropError').textContent = '';
+  try {
+    await ask('/start', { format: $('format').value, crops: Object.fromEntries(images.map(im => [im.name, im.crop])) });
+    go('run'); poll();
+  } catch (err) { $('cropError').textContent = err.message; }
+};
+
+/* ---------- settings */
+const form = $('settings').firstChild, promptKey = () => 'prompt_' + $('format').value;
+form.mp.innerHTML = [.5, 1, 1.5, 2, 3, 4, 5, 6, 8].map(v => `<option value="${v}">${v} MP</option>`).join('');
+const names = ['mp', 'webp', 'folder', 'llama', 'model', 'mmproj', 'ctx', 'temp', 'max_tokens', 'flash_attn', 'gpu_layers', 'image_min', 'image_max', 'dry', 'extra'];
+function fill(from) { names.forEach(n => form.elements[n].value = from[n]); $('prompt').value = from[promptKey()]; folderNow(); $('settingsError').textContent = ''; }
+function folderNow() {
+  const d = new Date(), two = n => String(n).padStart(2, '0');
+  const t = { YYYY: d.getFullYear(), MO: two(d.getMonth() + 1), DD: two(d.getDate()), HH: two(d.getHours()), MM: two(d.getMinutes()), SS: two(d.getSeconds()) };
+  $('folderNow').textContent = form.folder.value.replace(/(?<![A-Za-z])(?:YYYY|MO|DD|HH|MM|SS)+(?![A-Za-z])/g, m => m.replace(/YYYY|MO|DD|HH|MM|SS/g, k => t[k]));
+}
+form.folder.oninput = folderNow;
+// a wrong value inside the closed section opens it, or the browser would refuse to save without showing why
+form.addEventListener('invalid', () => { form.querySelector('details').open = true; }, true);
+$('openSettings').onclick = () => {
+  $('promptLabel').textContent = $('format').value === 'bbox' ? 'Prompt for bbox ({{aspect_ratio}} becomes the image\'s ratio)' : 'Prompt for captions';
+  fill(settings); form.querySelector('details').open = false; $('settings').showModal();
+};
+$('settingsReset').onclick = () => fill(defaults);
+$('settingsCancel').onclick = () => $('settings').close();
+form.onsubmit = async e => {
+  e.preventDefault();
+  try {
+    await ask('/settings', { ...settings, ...Object.fromEntries(names.map(n => [n, form.elements[n].value])), [promptKey()]: $('prompt').value });
+    settings = (await ask('/settings')).now; images.forEach(im => im.draw()); $('settings').close();
+  } catch (err) { $('settingsError').textContent = err.message; }
+};
+
+/* ---------- 3: progress */
+const running = s => ['images', 'model', 'captions'].includes(s);
+$('stop').onclick = () => { $('stop').disabled = true; ask('/stop', {}); };
+$('show').onclick = () => ask('/show', {});
+async function poll() {
+  let j;
+  try { j = await ask('/job'); } catch { $('runError').textContent = 'ai-cap was closed.'; return; }
+  const busy = running(j.stage);
+  if (!busy) {
+    $('stop').disabled = false;
+    if (await review(j)) return;
+  }
+  $('stage').textContent = { images: `Saving images: ${j.done} of ${j.total}`, model: 'Loading the model…', captions: `Captioning: ${j.done} of ${j.total}`,
+    finished: 'No image could be captioned.', stopped: 'Stopped before the first caption.', failed: 'Something went wrong.' }[j.stage] || '';
+  $('bar').hidden = !busy; $('bar').max = j.total || 1;
+  if (j.stage === 'model') $('bar').removeAttribute('value'); else $('bar').value = j.done || 0;
+  $('runError').textContent = (j.errors || []).join('\n');
+  $('stop').hidden = !busy; document.querySelector('#run .home').hidden = busy;
+  if (busy) setTimeout(poll, 500);
+}
+
+/* ---------- 4: review */
+// a box's caption is one text; for the Text type its first line is the exact words (\n for a line break)
+const toBox = e => ({ type: e.type, rect: e.bbox && [e.bbox[1] / 1000, e.bbox[0] / 1000, (e.bbox[3] - e.bbox[1]) / 1000, (e.bbox[2] - e.bbox[0]) / 1000],
+  cap: e.type === 'text' ? e.text.replace(/\n/g, '\\n') + '\n' + e.desc : e.desc });
+function toElement(b) {
+  const out = { type: b.type }, lines = b.cap.trim().split('\n');
+  if (b.rect) { const [x, y, w, h] = b.rect; out.bbox = [y, x, y + h, x + w].map(v => clamp(Math.round(v * 1000), 0, 1000)); }
+  if (b.type === 'text') out.text = lines.shift().trim().replace(/\\n/g, '\n');
+  out.desc = lines.map(l => l.trim()).filter(Boolean).join(' ');
+  return out;
+}
+const changed = () => { dirty = true; $('save').textContent = 'Save'; $('saveError').textContent = ''; };
+
+async function review(j) {
+  const list = await ask('/results');
+  if (!list.length) return false;
+  const stamp = Date.now(), bbox = list[0].kind === 'bbox';
+  shots = list.map((s, i) => shotCard({ ...s, i, src: `/out?i=${i}&t=${stamp}` }));
+  dirty = false; active = null; $('save').textContent = 'Save'; $('saveError').textContent = (j.errors || []).join('\n');
+  $('hint').textContent = (j.stage === 'finished' ? '' : 'Stopped early. ') + (bbox ? 'Click a box to edit it, Delete removes it. Drag on the image to add one (hold Shift over another box).' : '');
+  layout(); go('review');
+  return true;
+}
+function shotCard(s) {
+  const bbox = s.kind === 'bbox';
+  s.el = el('figure', '', `<div class="pic${bbox ? ' edit' : ''}" style="aspect-ratio:${s.w}/${s.h}"><img loading="lazy" alt=""></div><div class="meta"><span></span><span>${s.w} × ${s.h}</span></div>
+    <div class="loose"></div><div class="tools"${bbox ? '' : ' hidden'}><label><input type="radio" name="t${s.i}" value="obj">Image</label><label><input type="radio" name="t${s.i}" value="text">Text</label><span class="how"></span><button class="link end">Delete box</button></div>
+    <textarea rows="5" aria-label="Caption"></textarea><button class="link">Reset</button>`);
+  const pic = s.el.firstChild, meta = s.el.children[1].firstChild, loose = s.el.querySelector('.loose'), tools = s.el.querySelector('.tools'), area = s.el.querySelector('textarea');
+  const radios = [...tools.querySelectorAll('input')], how = tools.querySelector('.how'), del = tools.querySelector('button'), reset = s.el.lastChild;
+  pic.firstChild.src = s.src; meta.textContent = meta.title = s.name;
+
+  if (!bbox) {
+    area.value = s.saved ?? s.original; s.data = () => ({ text: area.value }); s.empty = () => !area.value.trim();
+    s.el.oninput = () => { s.el.classList.remove('missing'); changed(); }; s.show = () => {};
+    reset.onclick = () => { area.value = s.original; changed(); };
+    return s;
+  }
+  const wrote = s.original.compositional_deconstruction.elements;  // by the model; a box's from is its place there
+  const fresh = () => wrote.map((e, from) => ({ ...toBox(e), from }));
+  s.boxes = s.saved ? s.saved.map(e => ({ ...toBox(e), from: e.from })) : fresh(); s.on = null;
+  s.data = () => ({ elements: s.boxes.map(b => ({ ...toElement(b), from: b.from })) });
+  s.empty = () => { const b = s.boxes.find(b => { const e = toElement(b); return !e.desc || (b.type === 'text' && !e.text); }); if (b) s.show(b); return !!b; };
+  s.remove = () => { if (!s.on) return; s.boxes = s.boxes.filter(b => b !== s.on); s.show(null); changed(); };
+
+  s.show = b => {  // select a box (or none) and draw everything
+    s.on = b;
+    if (b) { if (active && active !== s) active.show(null); active = s; } else if (active === s) active = null;
+    s.el.classList.remove('missing');
+    pic.querySelectorAll('.box').forEach(n => n.remove()); loose.replaceChildren();
+    // small boxes on top of the big ones, or they could not be clicked
+    for (const x of [...s.boxes].sort((p, q) => (q.rect ? q.rect[2] * q.rect[3] : 9) - (p.rect ? p.rect[2] * p.rect[3] : 9))) {
+      const n = x.rect ? el('div', 'box', handles) : el('button');
+      n.classList.toggle('words', x.type === 'text'); n.classList.toggle('on', x === b); n.dataset.i = s.boxes.indexOf(x);
+      if (x.rect) { place(n, x.rect); pic.append(n); } else { n.textContent = 'No box: ' + x.cap.slice(0, 60); n.onclick = () => s.show(x); loose.append(n); }
+    }
+    area.disabled = del.disabled = !b; radios.forEach(r => { r.disabled = !b; r.checked = b?.type === r.value; });
+    how.textContent = b?.type === 'text' ? 'First line: the exact words. Below: the description.' : '';
+    area.value = b ? b.cap : ''; area.placeholder = b ? '' : 'Click a box to edit its caption';
+    reset.textContent = b ? 'Reset' : 'Reset image'; reset.hidden = !!b && b.from == null;
+  };
+  pic.onpointerdown = e => {
+    const hit = !e.shiftKey && e.target.closest('.box');
+    if (document.activeElement !== document.body) document.activeElement.blur();
+    if (hit) {
+      const b = s.boxes[hit.dataset.i], edge = e.target.dataset.e || '';
+      if (b !== s.on) s.show(b);
+      drag(e, pic, edge, b.rect, 8, r => { b.rect = r; place(pic.querySelector('.on'), r); changed(); });
+      return;
+    }
+    s.show(null);
+    const r = pic.getBoundingClientRect(), x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height; let b;
+    drag(e, pic, '', [0, 0, 1, 1], 8, () => {}, () => { if (b && (b.rect[2] * r.width < 8 || b.rect[3] * r.height < 8)) { s.boxes.pop(); s.show(null); } else if (b) { changed(); area.focus(); } });
+    pic.onpointermove = m => {
+      const X = clamp((m.clientX - r.left) / r.width, 0, 1), Y = clamp((m.clientY - r.top) / r.height, 0, 1);
+      if (!b) { if (Math.hypot(m.clientX - e.clientX, m.clientY - e.clientY) < 5) return; b = { type: 'obj', cap: '' }; s.boxes.push(b); }
+      b.rect = [Math.min(x, X), Math.min(y, Y), Math.abs(X - x), Math.abs(Y - y)];
+      if (s.on === b) place(pic.querySelector('.on'), b.rect); else s.show(b);
+    };
+  };
+  area.oninput = () => { s.on.cap = area.value; s.el.classList.remove('missing'); changed(); };
+  radios.forEach(r => r.onchange = () => { s.on.type = r.value; s.show(s.on); changed(); });
+  del.onclick = s.remove;
+  reset.onclick = () => {
+    if (s.on) { Object.assign(s.on, toBox(wrote[s.on.from])); s.show(s.on); } else { s.boxes = fresh(); s.show(null); }
+    changed();
+  };
+  s.show(null);
+  return s;
+}
+addEventListener('keydown', e => {
+  if ($('review').hidden || !active || e.target.matches('textarea, select')) return;
+  if (e.key === 'Delete') active.remove(); else if (e.key === 'Escape') active.show(null);
+});
+$('save').onclick = async () => {
+  const bad = shots.filter(s => s.empty());
+  if (bad.length) {
+    const s = bad[0]; s.empty(); s.el.classList.add('missing'); s.el.scrollIntoView({ block: 'center' });
+    $('saveError').textContent = `Not saved: ${s.name} has ${s.kind === 'bbox' ? 'a box with no caption' : 'no caption'}`; return;
+  }
+  try { await ask('/save', { items: shots.map(s => ({ i: s.i, ...s.data() })) }); dirty = false; $('save').textContent = 'Saved'; $('saveError').textContent = ''; }
+  catch (err) { $('saveError').textContent = 'Not saved: ' + err.message; }
+};
+addEventListener('beforeunload', e => { if (dirty) e.preventDefault(); });
+
+(async () => {
+  const wanted = location.hash;
+  ({ now: settings, defaults } = await ask('/settings'));
+  const j = await ask('/job');  // a reload comes back to a run, or to its review
+  if (running(j.stage)) { go('run'); poll(); } else if (wanted === '#review') review(j);
+})();
+</script>
 </html>
